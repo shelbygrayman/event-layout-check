@@ -1,0 +1,9 @@
+{
+  "name": "event-layout-check",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Check event layout compatibility across Ethereum contract ABI revisions",
+  "engines": {"node": ">=22"},
+  "scripts": {"test": "node --test layout.test.mjs", "bench": "node bench.mjs"}
+}
