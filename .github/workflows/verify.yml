@@ -1,0 +1,29 @@
+name: Test and benchmark
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Run regression tests
+        run: npm test
+      - name: Verify detection and record timings
+        run: |
+          node bench.mjs > run-benchmark.json
+          cat run-benchmark.json
+          {
+            echo '### In-memory ABI comparison'
+            echo '~~~json'
+            cat run-benchmark.json
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
