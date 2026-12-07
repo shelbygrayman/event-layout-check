@@ -1,0 +1,14 @@
+{
+  "runtime": "v24.22.3",
+  "platform": "linux",
+  "arch": "x64",
+  "eventsPerRevision": 10000,
+  "injectedSwaps": 100,
+  "signatureOnlyDetected": 0,
+  "layoutDetected": 100,
+  "unchangedFlagged": 0,
+  "warmups": 5,
+  "trials": 25,
+  "medianMs": 45.98,
+  "p95Ms": 71.13
+}
