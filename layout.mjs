@@ -97,3 +97,41 @@ export function compare(before, after) {
   }
   return {beforeEvents: oldEvents.size, afterEvents: newEvents.size, breaking: findings.some(f => f.breaking), findings};
 }
+
+// Group declarations by their wire layout within each canonical signature.
+export function sharedLayouts(documents) {
+  const signatures = new Map();
+  for (const [source, document] of documents) {
+    let events;
+    try {
+      events = eventMap(document);
+    } catch (error) {
+      throw new TypeError(`${source}: ${error.message}`);
+    }
+    for (const [signature, event] of events) {
+      let variants = signatures.get(signature);
+      if (!variants) {
+        variants = new Map();
+        signatures.set(signature, variants);
+      }
+      const key = JSON.stringify([event.anonymous, event.indexed]);
+      let layout = variants.get(key);
+      if (!layout) {
+        layout = {anonymous: event.anonymous, slots: slots(event), sources: []};
+        variants.set(key, layout);
+      }
+      layout.sources.push(source);
+    }
+  }
+  const conflicts = [];
+  for (const signature of [...signatures.keys()].sort()) {
+    const variants = signatures.get(signature);
+    if (variants.size < 2) continue;
+    conflicts.push({signature, layouts: [...variants.keys()].sort().map(key => {
+      const layout = variants.get(key);
+      layout.sources.sort();
+      return layout;
+    })});
+  }
+  return {signatures: signatures.size, conflicts};
+}
