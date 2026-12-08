@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {compare, eventMap} from './layout.mjs';
+import {compare, eventMap, sharedLayouts} from './layout.mjs';
 
 const param = (type, indexed = false, name = '') => ({type, indexed, name});
 const event = (inputs, name = 'Example', anonymous = false) => ({name, type: 'event', inputs, anonymous});
@@ -87,4 +87,34 @@ test('CLI exit codes and machine output', () => {
   assert.equal(run('--help').status, 0);
   assert.equal(run().status, 2);
   assert.equal(run('before.json','absent.json').status, 2);
+});
+
+test('shared mode groups equivalent wire layouts and ignores names and unrelated events', () => {
+  const a = event([param('address', true), param('uint256')]);
+  const different = event([param('address', true), param('uint', true)]);
+  const docs = new Map([
+    ['first', [a]], ['second', [different]], ['third', [event([param('address',true,'who'), param('uint')]), event([])]],
+  ]);
+  const result = sharedLayouts(docs);
+  assert.deepEqual(result, {signatures:2, conflicts:[{signature:'Example(address,uint256)',layouts:[
+    {anonymous:false, slots:['topic[1]', 'data[0]'], sources:['first','third']},
+    {anonymous:false, slots:['topic[1]', 'topic[2]'], sources:['second']},
+  ]}]});
+  assert.deepEqual(result, sharedLayouts([...docs].reverse()));
+});
+
+test('shared mode distinguishes anonymous declarations even with no arguments', () => {
+  assert.equal(sharedLayouts([['a',[event([])]],['b',[event([], 'Example',true)]]]).conflicts.length, 1);
+  assert.throws(() => sharedLayouts([['bad.json', {}]]), /bad.json: ABI/);
+});
+
+test('shared CLI status and JSON output', () => {
+  const cwd = fileURLToPath(new URL('.', import.meta.url));
+  const run = (...args) => spawnSync(process.execPath, ['cli.mjs', ...args], {cwd,encoding:'utf8'});
+  const result = run('--shared','--json','before.json','after.json');
+  assert.equal(result.status, 1);
+  assert.equal(JSON.parse(result.stdout).conflicts[0].signature, 'Routed(address,address)');
+  assert.equal(run('--shared','before.json','before.json').status, 0);
+  assert.equal(run('--shared','before.json').status, 2);
+  assert.equal(run('--json','--shared','missing.json','before.json').status, 2);
 });
