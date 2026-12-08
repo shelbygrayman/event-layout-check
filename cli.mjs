@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import {readFileSync} from 'node:fs';
-import {compare} from './layout.mjs';
+import {compare, sharedLayouts} from './layout.mjs';
 
-const usage = 'Usage: node cli.mjs [--json] BEFORE.json AFTER.json';
+const usage = 'Usage: node cli.mjs [--json] BEFORE.json AFTER.json\n       node cli.mjs --shared [--json] ABI.json ABI.json [more.json ...]';
 function read(path) {
   try {
     return JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
@@ -22,17 +22,38 @@ function format(report) {
   return lines.join('\n');
 }
 
+function formatShared(report) {
+  const lines = [`${report.conflicts.length} conflicting signatures across ${report.signatures} distinct signatures`];
+  for (const {signature, layouts} of report.conflicts) {
+    lines.push(signature);
+    for (const layout of layouts) {
+      const prefix = layout.anonymous ? 'anonymous' : 'signature topic';
+      lines.push(`  ${layout.sources.join(', ')} | ${prefix} | ${layout.slots.join(', ')}`);
+    }
+  }
+  return lines.join('\n');
+}
+
 const args = process.argv.slice(2);
 if (args.length === 1 && args[0] === '--help') {
   console.log(usage);
 } else {
-  const json = args[0] === '--json';
-  const paths = json ? args.slice(1) : args;
   try {
-    if (paths.length !== 2 || paths.some(p => p.startsWith('-'))) throw new Error(usage);
-    const report = compare(read(paths[0]), read(paths[1]));
-    console.log(json ? JSON.stringify(report) : format(report));
-    process.exitCode = report.breaking ? 1 : 0;
+    const flags = new Set();
+    while (args[0]?.startsWith('--')) {
+      const flag = args.shift();
+      if (!['--json', '--shared'].includes(flag) || flags.has(flag)) throw new Error(usage);
+      flags.add(flag);
+    }
+    const shared = flags.has('--shared');
+    if (args.some(p => p.startsWith('-')) || (shared ? args.length < 2 : args.length !== 2)) throw new Error(usage);
+    const report = shared
+      ? sharedLayouts(new Map(args.map(path => [path, read(path)])))
+      : compare(read(args[0]), read(args[1]));
+    const formatReport = shared ? formatShared : format;
+    console.log(flags.has('--json') ? JSON.stringify(report) : formatReport(report));
+    const hasConflict = shared ? report.conflicts.length > 0 : report.breaking;
+    process.exitCode = hasConflict ? 1 : 0;
   } catch (error) {
     console.error(error.message);
     process.exitCode = 2;
