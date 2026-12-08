@@ -40,6 +40,29 @@ node cli.mjs --json previous/Token.json candidate/Token.json
 
 For CI, run the same command in a step after compiling both revisions. Stable JSON fields include `breaking`, `beforeEvents`, `afterEvents`, and a sorted `findings` array. JavaScript callers can import `compare(before, after)` from `./layout.mjs`.
 
+## Check several ABIs used by one indexer
+
+Use `--shared` when one decoder registry covers multiple contracts. It groups identical wire layouts and lists the source files for each conflicting variant. Unrelated events and parameter renames produce no conflict.
+
+```sh
+node cli.mjs --shared --json Token.json TokenMetadata.json NFT.json
+```
+
+Exit 1 means at least one shared signature has multiple wire layouts. Exit 0 means no such conflict was found. Input errors exit 2. For a conflict, select the ABI using the emitting contract address and, for upgraded contracts, the applicable block range. Anonymous events with different signatures are outside the scope of this check.
+
+### Replay with OpenZeppelin artifacts
+
+Run these commands from the repository root. The first two commands download and unpack the pinned npm package. The replay itself works offline with the extracted files.
+
+```sh
+work=$(mktemp -d)
+npm pack @openzeppelin/contracts@5.0.2 --ignore-scripts --pack-destination "$work" --silent
+tar -xzf "$work/openzeppelin-contracts-5.0.2.tgz" -C "$work"
+node replay.mjs "$work/package"
+```
+
+Across IERC20, IERC20Metadata and IERC721, the replay checks two shared signatures with conflicting layouts, `Transfer(address,address,uint256)` and `Approval(address,address,uint256)`. The last argument is in `data[0]` on the fungible interfaces and `topic[3]` on the NFT interface. IERC20 and IERC20Metadata alone are a compatible control. The replay verifies the expected slots and source names, then times the in-memory scan in 25 batches of 100 after five warmup batches. These interfaces describe distinct token standards. The comparison models an indexer's decoder selection across contracts.
+
 ## How the comparison works
 
 Events match by canonical name and input types, including nested tuples and array dimensions. The comparison tracks which fields occupy each topic and the order of the remaining data fields. In reports, `data[n]` means the nth non-indexed argument, counted from zero. Dynamic data can span several ABI words. The signature topic occupies slot zero on non-anonymous events.
