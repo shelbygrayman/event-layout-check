@@ -28,3 +28,15 @@ jobs:
             cat run-benchmark.json
             echo '~~~'
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Replay OpenZeppelin token interfaces
+        run: |
+          npm pack @openzeppelin/contracts@5.0.2 --ignore-scripts --pack-destination "$RUNNER_TEMP" --silent
+          tar -xzf "$RUNNER_TEMP/openzeppelin-contracts-5.0.2.tgz" -C "$RUNNER_TEMP"
+          node replay.mjs "$RUNNER_TEMP/package" > replay.json
+          cat replay.json
+          {
+            echo '### Shared event layouts on OpenZeppelin Contracts 5.0.2'
+            echo '~~~json'
+            cat replay.json
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
